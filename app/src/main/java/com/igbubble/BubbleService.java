@@ -76,7 +76,6 @@ public class BubbleService extends Service {
   }
   void dismissAll(){ row.clear(); Store.setRow(this,row); hideAll(); }
 
-  // ---------- collapsed bubble ----------
   void buildX(){
     TextView t=Ui.tv(this,"✕",22,Color.WHITE,false); t.setGravity(Gravity.CENTER);
     GradientDrawable g=new GradientDrawable(); g.setShape(GradientDrawable.OVAL); g.setColor(0xCC000000);
@@ -134,7 +133,6 @@ public class BubbleService extends Service {
     a.start();
   }
 
-  // ---------- expanded panel ----------
   void openPanel(){
     if(isOpen||row.isEmpty()) return;
     isOpen=true;
@@ -220,7 +218,9 @@ public class BubbleService extends Service {
     fill(); inputState();
   }
   void fill(){
-    Ui.fill(this,list,Store.msgs(this,cur));
+    Ui.fill(this,list,Store.msgs(this,cur),cur,()->{
+      fill();
+    });
     scroll.post(()->scroll.fullScroll(View.FOCUS_DOWN));
   }
   void inputState(){

@@ -5,6 +5,8 @@ import android.graphics.drawable.GradientDrawable;
 import android.view.*;
 import android.widget.*;
 import org.json.*;
+import java.text.SimpleDateFormat;
+import java.util.*;
 
 class Ui {
   static final int PINK=0xFFDD2A7B;
@@ -64,15 +66,48 @@ class Ui {
     g.setCornerRadius(dp(c,18)); t.setBackground(g); t.setMaxWidth(dp(c,260));
     return t;
   }
+
+  static String timeStr(long w){
+    try { return new SimpleDateFormat("HH:mm", Locale.getDefault()).format(new Date(w)); }
+    catch(Exception e){ return ""; }
+  }
+
   static void fill(Context c,LinearLayout list,JSONArray a){
+    fill(c,list,a,null,null);
+  }
+  static void fill(final Context c,final LinearLayout list,final JSONArray a,final String name,final Runnable afterDelete){
     list.removeAllViews();
     for(int i=0;i<a.length();i++){
-      JSONObject o=a.optJSONObject(i); if(o==null) continue;
+      final JSONObject o=a.optJSONObject(i); if(o==null) continue;
       boolean mine=o.optInt("o")==1;
-      LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-2,-2);
-      lp.gravity=mine?Gravity.RIGHT:Gravity.LEFT;
-      lp.setMargins(dp(c,10),dp(c,3),dp(c,10),dp(c,3));
-      list.addView(msg(c,o.optString("x"),mine),lp);
+      LinearLayout wrap=new LinearLayout(c); wrap.setOrientation(LinearLayout.VERTICAL);
+      LinearLayout.LayoutParams wl=new LinearLayout.LayoutParams(-2,-2);
+      wl.gravity=mine?Gravity.RIGHT:Gravity.LEFT;
+      wl.setMargins(dp(c,10),dp(c,4),dp(c,10),dp(c,4));
+      
+      TextView b=msg(c,o.optString("x"),mine);
+      final int idx=i;
+      b.setOnLongClickListener(v->{
+        if(name==null) return false;
+        new android.app.AlertDialog.Builder(c)
+          .setTitle("حذف الرسالة؟")
+          .setMessage(o.optString("x"))
+          .setPositiveButton("حذف",(d,w)->{
+            Store.deleteMsg(c,name,idx);
+            if(afterDelete!=null) afterDelete.run();
+          })
+          .setNegativeButton("إلغاء",null)
+          .show();
+        return true;
+      });
+      wrap.addView(b);
+      
+      TextView t=tv(c,timeStr(o.optLong("w")),10,0xFF999999,false);
+      t.setPadding(mine?0:dp(c,4),dp(c,2),mine?dp(c,4):0,0);
+      t.setGravity(mine?Gravity.RIGHT:Gravity.LEFT);
+      wrap.addView(t);
+      
+      list.addView(wrap,wl);
     }
   }
 }

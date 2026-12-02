@@ -17,9 +17,13 @@ class Store {
       if(o==null){ o=new JSONObject(); o.put("m",new JSONArray()); }
       JSONArray m=o.getJSONArray("m");
       long now=System.currentTimeMillis();
-      if(!mine&&m.length()>0){
+      // منع التكرار من نفس النوع
+      if(m.length()>0){
         JSONObject l=m.getJSONObject(m.length()-1);
-        if(l.optInt("o")==0&&text.equals(l.optString("x"))&&now-l.optLong("w")<60000) return false;
+        // إذا كانت الرسالة الجديدة من الطرف الآخر، لكن آخر رسالة هي لي (mine=1) وكان النص متطابقاً خلال 15 ثانية، تجاهلها
+        if(!mine && l.optInt("o")==1 && text.equals(l.optString("x")) && now-l.optLong("w")<15000) return false;
+        // إذا كانت الرسالة الجديدة من الطرف الآخر وكانت آخر رسالة من الطرف الآخر بنفس النص خلال 60 ثانية، تجاهلها
+        if(!mine && l.optInt("o")==0 && text.equals(l.optString("x")) && now-l.optLong("w")<60000) return false;
       }
       JSONObject x=new JSONObject(); x.put("o",mine?1:0); x.put("x",text); x.put("w",now); m.put(x);
       if(m.length()>MAX){ JSONArray n=new JSONArray(); for(int i=m.length()-MAX;i<m.length();i++) n.put(m.get(i)); m=n; }
@@ -27,6 +31,18 @@ class Store {
       p(c).edit().putString("d",d.toString()).apply();
       return true;
     }catch(Exception e){ return false; }
+  }
+
+  static synchronized void deleteMsg(Context c,String name,int index){
+    try{
+      JSONObject d=load(c); JSONObject o=d.optJSONObject(name); if(o==null) return;
+      JSONArray m=o.getJSONArray("m");
+      if(index<0||index>=m.length()) return;
+      JSONArray n=new JSONArray();
+      for(int i=0;i<m.length();i++){ if(i!=index) n.put(m.get(i)); }
+      o.put("m",n); d.put(name,o);
+      p(c).edit().putString("d",d.toString()).apply();
+    }catch(Exception e){}
   }
 
   static List<String> people(Context c){

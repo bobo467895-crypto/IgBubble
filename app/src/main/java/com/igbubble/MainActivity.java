@@ -1,5 +1,6 @@
 package com.igbubble;
 import android.app.Activity;
+import android.app.NotificationManager;
 import android.content.Intent;
 import android.graphics.Color;
 import android.graphics.drawable.GradientDrawable;
@@ -35,16 +36,30 @@ public class MainActivity extends Activity {
     LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2); lp.setMargins(0,dp(8),0,0); b.setLayoutParams(lp);
     return b;
   }
+  
+  boolean isNotifEnabled() {
+    try {
+      String flat = Settings.Secure.getString(getContentResolver(), "enabled_notification_listeners");
+      return flat != null && flat.contains(getPackageName());
+    } catch(Exception e) { return false; }
+  }
+
   void render(){ box.removeAllViews(); if(sel==null) list(); else chat(); }
 
   void list(){
     box.addView(Ui.tv(this,"IG Bubble",22,Ui.PINK,true));
-    box.addView(btn("1) العرض فوق التطبيقات",()->startActivity(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,Uri.parse("package:"+getPackageName())))));
-    box.addView(btn("2) الوصول إلى الإشعارات",()->startActivity(new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))));
+    
+    if(!Settings.canDrawOverlays(this))
+      box.addView(btn("1) العرض فوق التطبيقات",()->startActivity(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,Uri.parse("package:"+getPackageName())))));
+    
+    if(!isNotifEnabled())
+      box.addView(btn("2) الوصول إلى الإشعارات",()->startActivity(new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))));
+    
     box.addView(btn("3) تشغيل الفقاعة",()->{
       if(!Settings.canDrawOverlays(this)){ Toast.makeText(this,"فعّل الخطوة 1 أولاً",Toast.LENGTH_SHORT).show(); return; }
       startForegroundService(new Intent(this,BubbleService.class));
     }));
+    
     LinearLayout hd=new LinearLayout(this); hd.setGravity(Gravity.CENTER_VERTICAL); hd.setPadding(0,dp(20),0,dp(8));
     hd.addView(Ui.tv(this,"السجل",18,0xFF111111,true),new LinearLayout.LayoutParams(0,-2,1));
     TextView del=Ui.tv(this,"حذف الكل",14,Ui.PINK,true);
@@ -77,6 +92,11 @@ public class MainActivity extends Activity {
     del.setOnClickListener(v->{ Store.delete(this,sel); BubbleService s=BubbleService.inst; if(s!=null) s.sync(); sel=null; render(); });
     hd.addView(del); box.addView(hd);
     LinearLayout l=new LinearLayout(this); l.setOrientation(LinearLayout.VERTICAL);
-    Ui.fill(this,l,Store.msgs(this,sel)); box.addView(l);
+    Ui.fill(this,l,Store.msgs(this,sel),sel,()->chatReload(l));
+    box.addView(l);
+  }
+  void chatReload(LinearLayout l){
+    l.removeAllViews();
+    Ui.fill(this,l,Store.msgs(this,sel),sel,()->chatReload(l));
   }
 }
