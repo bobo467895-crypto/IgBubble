@@ -193,7 +193,6 @@ public class BubbleService extends Service {
     LinearLayout col=new LinearLayout(this); col.setOrientation(LinearLayout.VERTICAL); col.setClipChildren(false);
     heads=new LinearLayout(this); heads.setGravity(Gravity.CENTER); heads.setPadding(dp(8),dp(12),dp(8),dp(8));
     heads.setClipChildren(false); heads.setElevation(dp(10));
-    heads.setClickable(true); // اللمس بين الرؤوس لا يغلق اللوحة
     col.addView(heads,new LinearLayout.LayoutParams(-1,-2));
 
     LinearLayout panel=new LinearLayout(this); panel.setOrientation(LinearLayout.VERTICAL); panel.setClickable(true);
