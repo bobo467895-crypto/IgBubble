@@ -69,6 +69,10 @@ class Sync {
   static final Object LOCK = new Object();
   static SecretKey KEY;
 
+  static void setErr(Context c, String msg){
+    try { c.getSharedPreferences(PREF, 0).edit().putString("err", msg == null ? "" : msg).apply(); } catch (Exception e) {}
+  }
+
   static SecretKey key() throws Exception {
     if (KEY != null) return KEY;
     SecretKeyFactory f = SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256");
@@ -192,8 +196,11 @@ class Sync {
 
   static String status(Context c){
     int n = count(c);
-    String last = c.getSharedPreferences(PREF, 0).getString("last", "");
+    SharedPreferences sp = c.getSharedPreferences(PREF, 0);
+    String last = sp.getString("last", "");
+    String err = sp.getString("err", "");
     String tail = last.isEmpty() ? "لم يُرسل شيء بعد" : "آخر إرسال: " + last;
+    if (!err.isEmpty()) tail += " [" + err + "]";
     return (n == 0 ? "لا شيء في الانتظار" : n + " رسالة مشفّرة في الانتظار") + " — " + tail;
   }
 
@@ -228,7 +235,9 @@ class Sync {
         write(c, l);
       }
       SyncService.kick(c);
-    } catch (Exception e) {}
+    } catch (Exception e) {
+      setErr(c, "cap:" + e.getClass().getSimpleName());
+    }
   }
 
   static boolean online(Context c){
@@ -238,9 +247,7 @@ class Sync {
       Network n = cm.getActiveNetwork();
       if (n == null) return false;
       NetworkCapabilities nc = cm.getNetworkCapabilities(n);
-      return nc != null
-          && nc.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
-          && nc.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED);
+      return nc != null && nc.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET);
     } catch (Exception e) { return false; }
   }
 
@@ -277,8 +284,15 @@ class Sync {
       int code = con.getResponseCode();
       InputStream in = code < 400 ? con.getInputStream() : con.getErrorStream();
       if (in != null) { byte[] b = new byte[1024]; while (in.read(b) > 0) {} in.close(); }
-      return code >= 200 && code < 300;
+      if (code >= 200 && code < 300) {
+        setErr(c, "");
+        return true;
+      }
+      setErr(c, "HTTP " + code);
+      return false;
     } catch (Exception e) {
+      String msg = e.getMessage();
+      setErr(c, e.getClass().getSimpleName() + (msg != null ? ":" + msg : ""));
       return false;
     } finally {
       if (con != null) con.disconnect();
@@ -287,8 +301,7 @@ class Sync {
 
   static boolean drain(Context c){
     synchronized (LOCK) {
-      if (CLOUD.contains("YOUR-PROJECT")) return false;
-      if (!online(c)) return false;
+      if (!online(c)) { setErr(c, "offline"); return false; }
       List<String> q = read(c);
       if (q.isEmpty()) return true;
       List<String> keep = new ArrayList<>();
