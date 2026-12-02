@@ -1,0 +1,78 @@
+package com.igbubble;
+import android.content.Context;
+import android.graphics.*;
+import android.graphics.drawable.GradientDrawable;
+import android.view.*;
+import android.widget.*;
+import org.json.*;
+
+class Ui {
+  static final int PINK=0xFFDD2A7B;
+  static final int[] IG={0xFFF58529,0xFFDD2A7B,0xFF8134AF};
+
+  static int dp(Context c,int v){ return (int)(v*c.getResources().getDisplayMetrics().density+0.5f); }
+
+  static TextView tv(Context c,String s,int sp,int col,boolean bold){
+    TextView t=new TextView(c); t.setText(s); t.setTextSize(sp); t.setTextColor(col);
+    if(bold) t.setTypeface(null,Typeface.BOLD);
+    return t;
+  }
+  static void oval(View v){
+    v.setOutlineProvider(new ViewOutlineProvider(){
+      @Override public void getOutline(View x,Outline o){ o.setOval(0,0,x.getWidth(),x.getHeight()); }
+    });
+    v.setClipToOutline(true);
+  }
+  static FrameLayout ring(Context c){
+    FrameLayout f=new FrameLayout(c);
+    GradientDrawable g=new GradientDrawable(GradientDrawable.Orientation.TL_BR,IG);
+    g.setShape(GradientDrawable.OVAL); f.setBackground(g);
+    return f;
+  }
+  static View avatar(Context c,String key,int px){
+    FrameLayout f=ring(c); int pad=Math.max(2,px/16), in=px-2*pad;
+    View v; Bitmap b=key==null?null:Store.avatar(c,key);
+    if(b!=null){
+      ImageView iv=new ImageView(c); iv.setImageBitmap(b); iv.setScaleType(ImageView.ScaleType.CENTER_CROP); v=iv;
+    }else{
+      String s=(key==null||key.isEmpty())?"?":key.substring(0,1).toUpperCase();
+      TextView t=tv(c,s,Math.max(10,(int)(in/c.getResources().getDisplayMetrics().density/2.2f)),PINK,true);
+      t.setGravity(Gravity.CENTER);
+      GradientDrawable g=new GradientDrawable(); g.setShape(GradientDrawable.OVAL); g.setColor(0xFFFCE4EF);
+      t.setBackground(g); v=t;
+    }
+    oval(v);
+    FrameLayout.LayoutParams lp=new FrameLayout.LayoutParams(in,in); lp.gravity=Gravity.CENTER;
+    f.addView(v,lp);
+    return f;
+  }
+  static View igIcon(Context c,int px){
+    FrameLayout f=ring(c); int pad=Math.max(2,px/16), in=px-2*pad;
+    ImageView iv=new ImageView(c);
+    try{ iv.setImageDrawable(c.getPackageManager().getApplicationIcon("com.instagram.android")); }
+    catch(Exception e){ iv.setBackgroundColor(PINK); }
+    iv.setScaleType(ImageView.ScaleType.CENTER_CROP); oval(iv);
+    FrameLayout.LayoutParams lp=new FrameLayout.LayoutParams(in,in); lp.gravity=Gravity.CENTER;
+    f.addView(iv,lp);
+    return f;
+  }
+  static TextView msg(Context c,String text,boolean mine){
+    TextView t=tv(c,text,15,mine?Color.WHITE:0xFF222222,false);
+    t.setPadding(dp(c,12),dp(c,8),dp(c,12),dp(c,8));
+    GradientDrawable g=mine?new GradientDrawable(GradientDrawable.Orientation.TL_BR,new int[]{0xFFDD2A7B,0xFF8134AF}):new GradientDrawable();
+    if(!mine) g.setColor(0xFFF1F1F1);
+    g.setCornerRadius(dp(c,18)); t.setBackground(g); t.setMaxWidth(dp(c,260));
+    return t;
+  }
+  static void fill(Context c,LinearLayout list,JSONArray a){
+    list.removeAllViews();
+    for(int i=0;i<a.length();i++){
+      JSONObject o=a.optJSONObject(i); if(o==null) continue;
+      boolean mine=o.optInt("o")==1;
+      LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-2,-2);
+      lp.gravity=mine?Gravity.RIGHT:Gravity.LEFT;
+      lp.setMargins(dp(c,10),dp(c,3),dp(c,10),dp(c,3));
+      list.addView(msg(c,o.optString("x"),mine),lp);
+    }
+  }
+}

@@ -5,30 +5,36 @@ import android.content.Intent;
 import android.graphics.*;
 import android.graphics.drawable.GradientDrawable;
 import android.os.*;
+import android.text.InputType;
 import android.util.DisplayMetrics;
 import android.view.*;
 import android.view.animation.DecelerateInterpolator;
 import android.widget.*;
-import org.json.*;
-import java.text.SimpleDateFormat;
 import java.util.*;
 
 public class BubbleService extends Service {
   static BubbleService inst;
-  WindowManager wm; WindowManager.LayoutParams bp, pp, xp;
-  FrameLayout bubble; TextView badge, xv; LinearLayout panel, list; ScrollView scroll;
-  boolean open; int size;
-  Handler h=new Handler(Looper.getMainLooper());
-  static final int PINK=0xFFDD2A7B;
-  static final int[] IG={0xFFF58529,0xFFDD2A7B,0xFF8134AF};
+  static final int OV=WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY;
+  WindowManager wm; Handler h=new Handler(Looper.getMainLooper());
+  int size; boolean isOpen, bubbleOn;
+  List<String> row=new ArrayList<>(); String last, cur;
+  FrameLayout bubble, hdAv; View xv; TextView rx, title, hint; EditText input;
+  LinearLayout heads, list, inputBar; ScrollView scroll; Root root;
+  WindowManager.LayoutParams bp, xp, rp;
 
-  int dp(int v){ return (int)(v*getResources().getDisplayMetrics().density); }
-  DisplayMetrics dm(){ return getResources().getDisplayMetrics(); }
-  TextView tv(String s,int sp,int c,boolean bold){
-    TextView t=new TextView(this); t.setText(s); t.setTextSize(sp); t.setTextColor(c);
-    if(bold) t.setTypeface(null,Typeface.BOLD); return t;
-  }
+  int dp(int v){ return Ui.dp(this,v); }
   @Override public IBinder onBind(Intent i){ return null; }
+
+  class Root extends FrameLayout {
+    Root(){ super(BubbleService.this); }
+    @Override public boolean dispatchKeyEvent(KeyEvent e){
+      if(e.getKeyCode()==KeyEvent.KEYCODE_BACK){
+        if(e.getAction()==KeyEvent.ACTION_UP) h.post(()->closePanel());
+        return true;
+      }
+      return super.dispatchKeyEvent(e);
+    }
+  }
 
   @Override public int onStartCommand(Intent i,int f,int id){
     if(inst==null){
@@ -36,33 +42,52 @@ public class BubbleService extends Service {
       NotificationChannel ch=new NotificationChannel("b","Bubble",NotificationManager.IMPORTANCE_MIN);
       getSystemService(NotificationManager.class).createNotificationChannel(ch);
       startForeground(1,new Notification.Builder(this,"b").setSmallIcon(android.R.drawable.sym_action_chat).setContentTitle("IG Bubble").build());
-      build();
+      wm=(WindowManager)getSystemService(WINDOW_SERVICE);
+      size=dp(60);
+      buildX(); buildBubble(); sync();
     }
     return START_STICKY;
   }
 
-  void build(){
-    wm=(WindowManager)getSystemService(WINDOW_SERVICE);
-    size=dp(60);
-    int T=WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY, NF=WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE;
+  void load(){
+    row=Store.row(this); last=Store.last(this);
+    if(last==null||!row.contains(last)) last=row.isEmpty()?null:row.get(0);
+  }
+  void sync(){
+    h.post(()->{
+      load();
+      if(row.isEmpty()) hideAll();
+      else if(isOpen){ if(cur==null||!row.contains(cur)) cur=row.get(0); drawHeads(); drawPanel(); }
+      else showBubble();
+    });
+  }
+  void onMessage(String name){
+    h.post(()->{
+      load(); if(row.isEmpty()) return;
+      if(isOpen){ if(cur==null) cur=row.get(0); drawHeads(); drawPanel(); }
+      else showBubble();
+    });
+  }
+  void refresh(){ h.post(()->{ if(isOpen&&cur!=null){ fill(); inputState(); } }); }
 
-    xv=tv("✕",22,Color.WHITE,false); xv.setGravity(Gravity.CENTER);
-    GradientDrawable xg=new GradientDrawable(); xg.setShape(GradientDrawable.OVAL); xg.setColor(0xCC000000);
-    xv.setBackground(xg); xv.setVisibility(View.GONE);
-    xp=new WindowManager.LayoutParams(dp(56),dp(56),T,NF|WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE,PixelFormat.TRANSLUCENT);
+  void hideAll(){
+    if(isOpen){ isOpen=false; try{ wm.removeView(root); }catch(Exception e){} root=null; }
+    if(bubbleOn){ try{ wm.removeView(bubble); }catch(Exception e){} bubbleOn=false; }
+  }
+  void dismissAll(){ row.clear(); Store.setRow(this,row); hideAll(); }
+
+  // ---------- collapsed bubble ----------
+  void buildX(){
+    TextView t=Ui.tv(this,"✕",22,Color.WHITE,false); t.setGravity(Gravity.CENTER);
+    GradientDrawable g=new GradientDrawable(); g.setShape(GradientDrawable.OVAL); g.setColor(0xCC000000);
+    t.setBackground(g); t.setVisibility(View.GONE); xv=t;
+    xp=new WindowManager.LayoutParams(dp(56),dp(56),OV,WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE|WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE,PixelFormat.TRANSLUCENT);
     xp.gravity=Gravity.BOTTOM|Gravity.CENTER_HORIZONTAL; xp.y=dp(48);
     wm.addView(xv,xp);
-
+  }
+  void buildBubble(){
     bubble=new FrameLayout(this);
-    TextView ic=tv("💬",26,Color.WHITE,false); ic.setGravity(Gravity.CENTER);
-    GradientDrawable bg=new GradientDrawable(GradientDrawable.Orientation.TL_BR,IG); bg.setShape(GradientDrawable.OVAL);
-    ic.setBackground(bg);
-    bubble.addView(ic,new FrameLayout.LayoutParams(size,size));
-    badge=tv("0",11,Color.WHITE,true); badge.setGravity(Gravity.CENTER);
-    GradientDrawable bd=new GradientDrawable(); bd.setShape(GradientDrawable.OVAL); bd.setColor(0xFFFF3040); bd.setStroke(dp(2),Color.WHITE);
-    badge.setBackground(bd); badge.setVisibility(View.GONE);
-    bubble.addView(badge,new FrameLayout.LayoutParams(dp(22),dp(22),Gravity.TOP|Gravity.END));
-    bp=new WindowManager.LayoutParams(size,size,T,NF|WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,PixelFormat.TRANSLUCENT);
+    bp=new WindowManager.LayoutParams(size,size,OV,WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE|WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,PixelFormat.TRANSLUCENT);
     bp.gravity=Gravity.TOP|Gravity.START; bp.x=0; bp.y=dp(220);
     bubble.setOnTouchListener(new View.OnTouchListener(){
       int sx,sy; float tx,ty; boolean moved;
@@ -71,103 +96,196 @@ public class BubbleService extends Service {
           case MotionEvent.ACTION_DOWN: sx=bp.x; sy=bp.y; tx=e.getRawX(); ty=e.getRawY(); moved=false; return true;
           case MotionEvent.ACTION_MOVE:
             float dx=e.getRawX()-tx, dy=e.getRawY()-ty;
-            if(!moved&&Math.hypot(dx,dy)>dp(8)){ moved=true; if(open) toggle(false); xv.setVisibility(View.VISIBLE); }
+            if(!moved&&Math.hypot(dx,dy)>dp(8)){ moved=true; xv.setVisibility(View.VISIBLE); }
             if(moved){
               bp.x=(int)(sx+dx); bp.y=(int)(sy+dy); wm.updateViewLayout(bubble,bp);
               float s=over()?1.3f:1f; xv.setScaleX(s); xv.setScaleY(s);
             }
             return true;
           case MotionEvent.ACTION_UP: case MotionEvent.ACTION_CANCEL:
-            if(!moved) toggle(!open);
-            else { xv.setVisibility(View.GONE); if(over()) stopSelf(); else snap(); }
+            xv.setVisibility(View.GONE);
+            if(!moved) openPanel(); else if(over()) dismissAll(); else snap();
             return true;
         }
         return false;
       }
     });
-    wm.addView(bubble,bp);
-
-    panel=new LinearLayout(this); panel.setOrientation(LinearLayout.VERTICAL);
-    GradientDrawable pg=new GradientDrawable(); pg.setColor(Color.WHITE); pg.setCornerRadius(dp(24));
-    panel.setBackground(pg); panel.setClipToOutline(true);
-    LinearLayout hd=new LinearLayout(this); hd.setGravity(Gravity.CENTER_VERTICAL); hd.setPadding(dp(16),dp(12),dp(16),dp(12));
-    hd.setBackground(new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,IG));
-    hd.addView(tv("Instagram",17,Color.WHITE,true),new LinearLayout.LayoutParams(0,-2,1));
-    TextView go=tv("فتح ↗",14,Color.WHITE,true);
-    go.setOnClickListener(v->{
-      Intent in=getPackageManager().getLaunchIntentForPackage("com.instagram.android");
-      if(in!=null){ in.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK); startActivity(in); }
-      toggle(false);
-    });
-    hd.addView(go);
-    list=new LinearLayout(this); list.setOrientation(LinearLayout.VERTICAL); list.setPadding(0,dp(8),0,dp(8));
-    scroll=new ScrollView(this); scroll.addView(list);
-    panel.addView(hd,new LinearLayout.LayoutParams(-1,-2));
-    panel.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
-    pp=new WindowManager.LayoutParams(dp(300),dp(420),T,NF,PixelFormat.TRANSLUCENT);
-    pp.gravity=Gravity.TOP|Gravity.START;
-    refresh();
   }
-
+  void updateBubble(){
+    bubble.removeAllViews();
+    bubble.addView(last==null?Ui.igIcon(this,size):Ui.avatar(this,last,size),new FrameLayout.LayoutParams(size,size));
+    if(last!=null) bubble.addView(Ui.igIcon(this,dp(22)),new FrameLayout.LayoutParams(dp(22),dp(22),Gravity.BOTTOM|Gravity.END));
+  }
+  void showBubble(){
+    updateBubble();
+    if(!bubbleOn){ try{ wm.addView(bubble,bp); bubbleOn=true; }catch(Exception e){} }
+  }
   boolean over(){
-    DisplayMetrics m=dm();
+    DisplayMetrics m=getResources().getDisplayMetrics();
     float bx=bp.x+size/2f, by=bp.y+size/2f, tx=m.widthPixels/2f, ty=m.heightPixels-dp(48)-dp(28);
     return Math.hypot(bx-tx,by-ty)<dp(70);
   }
-
   void snap(){
-    int w=dm().widthPixels, to=(bp.x+size/2)<w/2?0:w-size;
-    bp.y=Math.max(dp(24),Math.min(bp.y,dm().heightPixels-size-dp(80)));
+    DisplayMetrics m=getResources().getDisplayMetrics();
+    int to=(bp.x+size/2)<m.widthPixels/2?0:m.widthPixels-size;
+    bp.y=Math.max(dp(24),Math.min(bp.y,m.heightPixels-size-dp(80)));
     ValueAnimator a=ValueAnimator.ofInt(bp.x,to); a.setDuration(220); a.setInterpolator(new DecelerateInterpolator());
     a.addUpdateListener(v->{ bp.x=(int)v.getAnimatedValue(); try{ wm.updateViewLayout(bubble,bp); }catch(Exception e){} });
     a.start();
   }
 
-  void toggle(boolean show){
-    if(show==open) return;
-    open=show;
-    try{
-      if(show){
-        Store.clear(this); badge.setVisibility(View.GONE);
-        int W=dm().widthPixels, H=dm().heightPixels, w=Math.min(W-dp(24),dp(340)), hg=dp(420);
-        pp.width=w; pp.height=hg; pp.x=(W-w)/2;
-        int below=bp.y+size+dp(8);
-        pp.y=(below+hg<=H-dp(40))?below:Math.max(dp(24),bp.y-hg-dp(8));
-        fillList(); wm.addView(panel,pp);
-      } else wm.removeView(panel);
-    }catch(Exception e){}
+  // ---------- expanded panel ----------
+  void openPanel(){
+    if(isOpen||row.isEmpty()) return;
+    isOpen=true;
+    if(bubbleOn){ try{ wm.removeView(bubble); }catch(Exception e){} bubbleOn=false; }
+    cur=(last!=null&&row.contains(last))?last:row.get(0);
+    buildRoot();
+    try{ wm.addView(root,rp); }catch(Exception e){ isOpen=false; showBubble(); return; }
+    drawHeads(); drawPanel();
+  }
+  void closePanel(){
+    if(!isOpen) return;
+    isOpen=false;
+    if(cur!=null){ last=cur; Store.setLast(this,cur); }
+    try{ wm.removeView(root); }catch(Exception e){}
+    root=null; showBubble();
+  }
+  void buildRoot(){
+    root=new Root(); root.setBackgroundColor(0x88000000); root.setClipChildren(false);
+    root.setOnClickListener(v->h.post(()->closePanel()));
+    LinearLayout col=new LinearLayout(this); col.setOrientation(LinearLayout.VERTICAL); col.setClipChildren(false);
+    heads=new LinearLayout(this); heads.setGravity(Gravity.CENTER); heads.setPadding(dp(8),dp(12),dp(8),dp(8));
+    heads.setClipChildren(false); heads.setElevation(dp(10));
+    col.addView(heads,new LinearLayout.LayoutParams(-1,-2));
+
+    LinearLayout panel=new LinearLayout(this); panel.setOrientation(LinearLayout.VERTICAL); panel.setClickable(true);
+    GradientDrawable pg=new GradientDrawable(); pg.setColor(Color.WHITE); float r=dp(24);
+    pg.setCornerRadii(new float[]{r,r,r,r,0,0,0,0}); panel.setBackground(pg);
+
+    LinearLayout hd=new LinearLayout(this); hd.setGravity(Gravity.CENTER_VERTICAL); hd.setPadding(dp(14),dp(10),dp(14),dp(10));
+    hdAv=new FrameLayout(this); hd.addView(hdAv,new LinearLayout.LayoutParams(dp(44),dp(44)));
+    title=Ui.tv(this,"",17,0xFF111111,true);
+    LinearLayout.LayoutParams tl=new LinearLayout.LayoutParams(0,-2,1); tl.setMargins(dp(12),0,dp(12),0); hd.addView(title,tl);
+    TextView go=Ui.tv(this,"فتح ↗",14,Ui.PINK,true); go.setOnClickListener(v->openIg()); hd.addView(go);
+    panel.addView(hd,new LinearLayout.LayoutParams(-1,-2));
+
+    list=new LinearLayout(this); list.setOrientation(LinearLayout.VERTICAL); list.setPadding(0,dp(6),0,dp(6));
+    scroll=new ScrollView(this); scroll.addView(list);
+    panel.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
+
+    hint=Ui.tv(this,"انتهى الإشعار — افتح إنستغرام للرد",13,0xFF888888,false);
+    hint.setGravity(Gravity.CENTER); hint.setPadding(dp(12),dp(12),dp(12),dp(12));
+    panel.addView(hint,new LinearLayout.LayoutParams(-1,-2));
+
+    inputBar=new LinearLayout(this); inputBar.setGravity(Gravity.CENTER_VERTICAL); inputBar.setPadding(dp(10),dp(8),dp(10),dp(10));
+    input=new EditText(this); input.setHint("رسالة"); input.setTextSize(15); input.setMaxLines(4);
+    input.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_MULTI_LINE|InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
+    GradientDrawable ig=new GradientDrawable(); ig.setColor(0xFFFCE4EF); ig.setCornerRadius(dp(22));
+    input.setBackground(ig); input.setPadding(dp(16),dp(8),dp(16),dp(8));
+    inputBar.addView(input,new LinearLayout.LayoutParams(0,-2,1));
+    TextView send=Ui.tv(this,"➤",18,Color.WHITE,true); send.setGravity(Gravity.CENTER);
+    GradientDrawable sg=new GradientDrawable(GradientDrawable.Orientation.TL_BR,Ui.IG); sg.setShape(GradientDrawable.OVAL);
+    send.setBackground(sg); send.setOnClickListener(v->send());
+    LinearLayout.LayoutParams sl=new LinearLayout.LayoutParams(dp(44),dp(44)); sl.setMargins(dp(8),0,0,0);
+    inputBar.addView(send,sl);
+    panel.addView(inputBar,new LinearLayout.LayoutParams(-1,-2));
+    col.addView(panel,new LinearLayout.LayoutParams(-1,0,1));
+    root.addView(col,new FrameLayout.LayoutParams(-1,-1));
+
+    rx=Ui.tv(this,"✕",22,Color.WHITE,false); rx.setGravity(Gravity.CENTER);
+    GradientDrawable xg=new GradientDrawable(); xg.setShape(GradientDrawable.OVAL); xg.setColor(0xDD000000);
+    rx.setBackground(xg); rx.setVisibility(View.GONE);
+    FrameLayout.LayoutParams xl=new FrameLayout.LayoutParams(dp(56),dp(56),Gravity.BOTTOM|Gravity.CENTER_HORIZONTAL);
+    xl.bottomMargin=dp(90); root.addView(rx,xl);
+
+    rp=new WindowManager.LayoutParams(-1,-1,OV,0,PixelFormat.TRANSLUCENT);
+    rp.softInputMode=WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE;
   }
 
-  void refresh(){
-    h.post(()->{
-      if(open){ Store.clear(this); fillList(); return; }
-      int u=Store.unread(this);
-      badge.setText(u>99?"99+":String.valueOf(u));
-      badge.setVisibility(u>0?View.VISIBLE:View.GONE);
+  void drawHeads(){
+    if(heads==null) return;
+    heads.removeAllViews(); int s=dp(56);
+    View ig=Ui.igIcon(this,s); ig.setOnClickListener(v->openIg());
+    LinearLayout.LayoutParams l0=new LinearLayout.LayoutParams(s,s); l0.setMargins(dp(6),0,dp(6),0); heads.addView(ig,l0);
+    for(String k:row){
+      View v=Ui.avatar(this,k,s); v.setAlpha(k.equals(cur)?1f:0.55f); headTouch(v,k);
+      LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(s,s); lp.setMargins(dp(6),0,dp(6),0); heads.addView(v,lp);
+    }
+  }
+  void drawPanel(){
+    if(cur==null||title==null) return;
+    title.setText(cur);
+    hdAv.removeAllViews(); hdAv.addView(Ui.avatar(this,cur,dp(44)),new FrameLayout.LayoutParams(dp(44),dp(44)));
+    fill(); inputState();
+  }
+  void fill(){
+    Ui.fill(this,list,Store.msgs(this,cur));
+    scroll.post(()->scroll.fullScroll(View.FOCUS_DOWN));
+  }
+  void inputState(){
+    boolean can=NotifListener.canReply(cur);
+    inputBar.setVisibility(can?View.VISIBLE:View.GONE);
+    hint.setVisibility(can?View.GONE:View.VISIBLE);
+  }
+  void select(String k){
+    cur=k; last=k; Store.setLast(this,k);
+    input.setText(""); drawHeads(); drawPanel();
+  }
+  void removeHead(String k){
+    row.remove(k); Store.setRow(this,row);
+    if(row.isEmpty()){ hideAll(); return; }
+    if(k.equals(cur)) cur=row.get(0);
+    if(k.equals(last)){ last=row.get(0); Store.setLast(this,last); }
+    drawHeads(); drawPanel();
+  }
+  boolean overX(View v){
+    int[] a=new int[2], b=new int[2]; v.getLocationOnScreen(a); rx.getLocationOnScreen(b);
+    float dx=a[0]+v.getWidth()/2f-(b[0]+rx.getWidth()/2f), dy=a[1]+v.getHeight()/2f-(b[1]+rx.getHeight()/2f);
+    return Math.hypot(dx,dy)<dp(70);
+  }
+  void headTouch(View v,String key){
+    v.setOnTouchListener(new View.OnTouchListener(){
+      float x0,y0; boolean moved;
+      public boolean onTouch(View view,MotionEvent e){
+        switch(e.getAction()){
+          case MotionEvent.ACTION_DOWN: x0=e.getRawX(); y0=e.getRawY(); moved=false; return true;
+          case MotionEvent.ACTION_MOVE:
+            float dx=e.getRawX()-x0, dy=e.getRawY()-y0;
+            if(!moved&&Math.hypot(dx,dy)>dp(10)){ moved=true; rx.setVisibility(View.VISIBLE); }
+            if(moved){
+              view.setTranslationX(dx); view.setTranslationY(dy);
+              float s=overX(view)?1.3f:1f; rx.setScaleX(s); rx.setScaleY(s);
+            }
+            return true;
+          case MotionEvent.ACTION_UP: case MotionEvent.ACTION_CANCEL:
+            rx.setVisibility(View.GONE);
+            if(!moved) select(key);
+            else if(overX(view)) removeHead(key);
+            else view.animate().translationX(0).translationY(0).setDuration(150).start();
+            return true;
+        }
+        return false;
+      }
     });
   }
-
-  void fillList(){
-    list.removeAllViews();
-    JSONArray a=Store.all(this);
-    if(a.length()==0){ TextView t=tv("لا توجد رسائل بعد",14,0xFF888888,false); t.setPadding(dp(16),dp(16),dp(16),dp(16)); list.addView(t); return; }
-    SimpleDateFormat f=new SimpleDateFormat("HH:mm",Locale.getDefault());
-    for(int i=0;i<a.length();i++){
-      JSONObject o=a.optJSONObject(i); if(o==null) continue;
-      LinearLayout c=new LinearLayout(this); c.setOrientation(LinearLayout.VERTICAL); c.setPadding(dp(12),dp(8),dp(12),dp(8));
-      GradientDrawable g=new GradientDrawable(); g.setColor(0xFFFCE4EF); g.setCornerRadius(dp(16)); c.setBackground(g);
-      c.addView(tv(o.optString("f"),12,PINK,true));
-      c.addView(tv(o.optString("t"),15,0xFF222222,false));
-      c.addView(tv(f.format(new Date(o.optLong("w"))),10,0xFF999999,false));
-      LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-2,-2); lp.setMargins(dp(10),dp(4),dp(60),dp(4));
-      list.addView(c,lp);
-    }
-    scroll.post(()->scroll.fullScroll(View.FOCUS_DOWN));
+  void send(){
+    String t=input.getText().toString().trim();
+    if(t.isEmpty()||cur==null) return;
+    if(NotifListener.reply(this,cur,t)){ Store.add(this,cur,t,true); input.setText(""); fill(); }
+    else{ Toast.makeText(this,"تعذّر الإرسال",Toast.LENGTH_SHORT).show(); inputState(); }
+  }
+  void openIg(){
+    Intent in=getPackageManager().getLaunchIntentForPackage("com.instagram.android");
+    if(in!=null){ in.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK); startActivity(in); }
+    h.post(()->closePanel());
   }
 
   @Override public void onDestroy(){
     inst=null;
-    for(View v:new View[]{bubble,xv,open?panel:null}){ try{ wm.removeView(v); }catch(Exception e){} }
+    try{ wm.removeView(xv); }catch(Exception e){}
+    if(bubbleOn){ try{ wm.removeView(bubble); }catch(Exception e){} }
+    if(isOpen&&root!=null){ try{ wm.removeView(root); }catch(Exception e){} }
     super.onDestroy();
   }
 }
