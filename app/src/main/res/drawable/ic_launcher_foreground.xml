@@ -2,14 +2,22 @@
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp" android:height="108dp"
     android:viewportWidth="108" android:viewportHeight="108">
-    <!-- الدائرة الخلفية -->
+    <!-- شعار انستغرام: المربع المستدير -->
+    <path android:fillColor="#00000000" android:strokeColor="#FFFFFF" android:strokeWidth="4"
+        android:pathData="M34,22 h18 a12,12 0 0 1 12,12 v18 a12,12 0 0 1 -12,12 h-18 a12,12 0 0 1 -12,-12 v-18 a12,12 0 0 1 12,-12 z"/>
+    <!-- العدسة -->
+    <path android:fillColor="#00000000" android:strokeColor="#FFFFFF" android:strokeWidth="4"
+        android:pathData="M34,43 a9,9 0 1,0 18,0 a9,9 0 1,0 -18,0"/>
+    <!-- النقطة -->
     <path android:fillColor="#FFFFFF"
-        android:pathData="M26,44 a18,18 0 1,0 36,0 a18,18 0 1,0 -36,0"/>
+        android:pathData="M53.5,30 a2.5,2.5 0 1,0 5,0 a2.5,2.5 0 1,0 -5,0"/>
+    <!-- دائرتا الدردشة العائمة -->
+    <path android:fillColor="#FFFFFF" android:strokeColor="#DD2A7B" android:strokeWidth="2.5"
+        android:pathData="M46,66 a12,12 0 1,0 24,0 a12,12 0 1,0 -24,0"/>
     <path android:fillColor="#DD2A7B"
-        android:pathData="M38,44 a6,6 0 1,0 12,0 a6,6 0 1,0 -12,0"/>
-    <!-- الدائرة الأمامية بحلقة تفصلها عن الخلفية -->
-    <path android:fillColor="#FFFFFF" android:strokeColor="#DD2A7B" android:strokeWidth="3"
-        android:pathData="M46,64 a18,18 0 1,0 36,0 a18,18 0 1,0 -36,0"/>
+        android:pathData="M54,66 a4,4 0 1,0 8,0 a4,4 0 1,0 -8,0"/>
+    <path android:fillColor="#FFFFFF" android:strokeColor="#DD2A7B" android:strokeWidth="2.5"
+        android:pathData="M60,72 a12,12 0 1,0 24,0 a12,12 0 1,0 -24,0"/>
     <path android:fillColor="#DD2A7B"
-        android:pathData="M58,64 a6,6 0 1,0 12,0 a6,6 0 1,0 -12,0"/>
+        android:pathData="M68,72 a4,4 0 1,0 8,0 a4,4 0 1,0 -8,0"/>
 </vector>

@@ -80,7 +80,7 @@ public class BubbleService extends Service {
     h.post(()->{
       load(); if(row.isEmpty()) return;
       if(isOpen){ if(cur==null) cur=row.get(0); drawHeads(); drawPanel(); }
-      else showBubble();
+      else { showBubble(); Preview.show(this,name); }
     });
   }
   // يُستدعى من NotifListener عند اختفاء إشعار: نحدّث الخانة فقط ولا نمس الفقاعات
