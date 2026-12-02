@@ -2,10 +2,8 @@
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp" android:height="108dp"
     android:viewportWidth="108" android:viewportHeight="108">
-    <!-- فقاعة دردشة -->
     <path android:fillColor="#FFFFFF"
         android:pathData="M54,30 C42,30 32,39 32,50 C32,57 36,63 42,66 L42,74 L50,68 C51,68 53,68 54,68 C66,68 76,59 76,50 C76,39 66,30 54,30 Z"/>
-    <!-- نقط داخل الفقاعة -->
     <path android:fillColor="#DD2A7B" android:pathData="M44,49 m-3,0 a3,3 0 1,0 6,0 a3,3 0 1,0 -6,0"/>
     <path android:fillColor="#DD2A7B" android:pathData="M54,49 m-3,0 a3,3 0 1,0 6,0 a3,3 0 1,0 -6,0"/>
     <path android:fillColor="#DD2A7B" android:pathData="M64,49 m-3,0 a3,3 0 1,0 6,0 a3,3 0 1,0 -6,0"/>
