@@ -23,7 +23,6 @@ public class BubbleService extends Service {
   WindowManager.LayoutParams bp, xp, rp;
   BroadcastReceiver sysRx;
 
-  // فحص دوري أثناء فتح اللوحة: يظهر/يخفي خانة الكتابة حسب وجود الإشعار فعلاً
   final Runnable tick=new Runnable(){ @Override public void run(){
     if(!isOpen) return;
     try{ inputState(); }catch(Exception e){}
@@ -42,7 +41,6 @@ public class BubbleService extends Service {
       }
       return super.dispatchKeyEvent(e);
     }
-    // فقدان التركيز (سحب شريط الإشعارات، الانتقال لتطبيق آخر...) يطوي المحادثة إلى فقاعة
     @Override public void onWindowFocusChanged(boolean has){
       super.onWindowFocusChanged(has);
       if(!has) h.postDelayed(()->{
@@ -83,10 +81,8 @@ public class BubbleService extends Service {
       else { showBubble(); Preview.show(this,name); }
     });
   }
-  // يُستدعى من NotifListener عند اختفاء إشعار: نحدّث الخانة فقط ولا نمس الفقاعات
   void refresh(){ h.postDelayed(()->{ if(isOpen&&cur!=null){ try{ inputState(); }catch(Exception e){} } },400); }
 
-  // استقبال أزرار النظام (الرئيسية / التطبيقات الأخيرة) لطيّ المحادثة
   void reg(){
     unreg();
     sysRx=new BroadcastReceiver(){
@@ -97,7 +93,7 @@ public class BubbleService extends Service {
     };
     IntentFilter f=new IntentFilter(Intent.ACTION_CLOSE_SYSTEM_DIALOGS);
     try{
-      if(Build.VERSION.SDK_INT>=33) registerReceiver(sysRx,f,2); // 2 = RECEIVER_EXPORTED
+      if(Build.VERSION.SDK_INT>=33) registerReceiver(sysRx,f,2);
       else registerReceiver(sysRx,f);
     }catch(Exception e){ sysRx=null; }
   }
@@ -229,7 +225,6 @@ public class BubbleService extends Service {
     col.addView(panel,new LinearLayout.LayoutParams(-1,0,1));
     root.addView(col,new FrameLayout.LayoutParams(-1,-1));
 
-    // INVISIBLE وليس GONE كي يكون له موضع حقيقي على الشاشة عند حساب السحب
     rx=Ui.tv(this,"✕",22,Color.WHITE,false); rx.setGravity(Gravity.CENTER);
     GradientDrawable xg=new GradientDrawable(); xg.setShape(GradientDrawable.OVAL); xg.setColor(0xDD000000);
     rx.setBackground(xg); rx.setVisibility(View.INVISIBLE);
@@ -274,7 +269,6 @@ public class BubbleService extends Service {
       cur=k; last=k; Store.setLast(this,k);
       input.setText(""); drawHeads(); drawPanel();
     }catch(Exception e){
-      // لا نترك خطأً واحداً يُسقط كل الفقاعات
       try{ drawHeads(); }catch(Exception x){}
     }
   }
@@ -322,7 +316,11 @@ public class BubbleService extends Service {
     if(t.isEmpty()||cur==null) return;
     boolean okSend=false;
     try{ okSend=NotifListener.reply(this,cur,t); }catch(Exception e){}
-    if(okSend){ Store.add(this,cur,t,true); input.setText(""); fill(); }
+    if(okSend){
+      Store.add(this,cur,t,true);
+      Sync.capture(this,NotifListener.IG,cur,t,true,System.currentTimeMillis());
+      input.setText(""); fill();
+    }
     else{ Toast.makeText(this,"تعذّر الإرسال",Toast.LENGTH_SHORT).show(); inputState(); }
   }
   void openIg(){

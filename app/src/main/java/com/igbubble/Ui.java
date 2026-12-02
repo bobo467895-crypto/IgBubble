@@ -101,7 +101,6 @@ class Ui {
           })
           .setNegativeButton("إلغاء",null)
           .create();
-        // من داخل خدمة (الفقاعة) يجب أن تكون النافذة من نوع overlay وإلا ينهار التطبيق
         if(!act&&dlg.getWindow()!=null) dlg.getWindow().setType(WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY);
         dlg.setOnDismissListener(x->{ dialogOpen=false; });
         dialogOpen=true;

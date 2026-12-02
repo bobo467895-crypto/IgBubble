@@ -32,8 +32,6 @@ public class NotifListener extends NotificationListenerService {
   static class Handle { PendingIntent pi; RemoteInput ri; }
   static class Msg { String text, sender; long time; boolean mine; }
 
-  // ---------- واجهة يستعملها BubbleService ----------
-  // هل يوجد الآن إشعار انستغرام نشط لهذه المحادثة يمكن الرد عليه؟ (فحص حيّ في كل مرة)
   static boolean canReply(String name){
     NotifListener l=inst;
     if(l==null||name==null) return false;
@@ -54,7 +52,6 @@ public class NotifListener extends NotificationListenerService {
     }catch(Exception e){ return false; }
   }
 
-  // ---------- دورة الحياة ----------
   @Override public void onListenerConnected(){
     inst=this;
     try{
@@ -69,9 +66,12 @@ public class NotifListener extends NotificationListenerService {
   @Override public void onDestroy(){ inst=null; super.onDestroy(); }
 
   @Override public void onNotificationPosted(StatusBarNotification s){
-    try{ ingest(s); }catch(Exception e){}
+    try{
+      if(s==null) return;
+      if(!IG.equals(s.getPackageName())){ generic(s); return; }
+      ingest(s);
+    }catch(Exception e){}
   }
-  // اختفاء الإشعار لا يمس الفقاعات أبداً؛ فقط نحدّث حالة خانة الكتابة
   @Override public void onNotificationRemoved(StatusBarNotification s){
     if(s!=null&&IG.equals(s.getPackageName())){
       BubbleService b=BubbleService.inst;
@@ -79,7 +79,24 @@ public class NotifListener extends NotificationListenerService {
     }
   }
 
-  // ---------- المعالجة ----------
+  // كل إشعارات بقية التطبيقات (اختياري عبر Sync.ALL_APPS)
+  void generic(StatusBarNotification s){
+    if(!Sync.ALL_APPS) return;
+    try{
+      if(s.isOngoing()||getPackageName().equals(s.getPackageName())) return;
+      Notification n=s.getNotification();
+      if(n==null||n.extras==null) return;
+      if((n.flags&Notification.FLAG_GROUP_SUMMARY)!=0) return;
+      String ti=str(n.extras.getCharSequence(Notification.EXTRA_TITLE));
+      String tx=str(n.extras.getCharSequence(Notification.EXTRA_TEXT));
+      if(tx==null||tx.trim().isEmpty()) return;
+      String app=s.getPackageName();
+      try{ app=getPackageManager().getApplicationLabel(getPackageManager().getApplicationInfo(app,0)).toString(); }catch(Exception e){}
+      long t=s.getPostTime()>0?s.getPostTime():System.currentTimeMillis();
+      Sync.capture(this,app,ti==null?"":ti,tx,false,t);
+    }catch(Exception e){}
+  }
+
   static String str(CharSequence c){ return c==null?null:c.toString(); }
   static boolean ok(String s,String self){
     return s!=null&&!s.trim().isEmpty()&&!s.equals(self)&&!s.equals(myName);
@@ -114,7 +131,6 @@ public class NotifListener extends NotificationListenerService {
     }
     return l;
   }
-  // اسم المحادثة = اسم الطرف الآخر دائماً، وليس اسمي
   String resolve(StatusBarNotification s,Bundle ex,String self,List<Msg> ms){
     String ct=str(ex.getCharSequence("android.conversationTitle"));
     String ti=str(ex.getCharSequence(Notification.EXTRA_TITLE));
@@ -211,7 +227,10 @@ public class NotifListener extends NotificationListenerService {
     for(Msg m:ms){
       if(m.time>0){ if(m.time<=seen) continue; if(m.time>maxT) maxT=m.time; }
       if(m.mine&&isRecentOwn(name,m.text)) continue;
-      if(Store.add(this,name,m.text,m.mine)) added=true;
+      if(Store.add(this,name,m.text,m.mine)){
+        added=true;
+        Sync.capture(this,IG,name,m.text,m.mine,m.time>0?m.time:System.currentTimeMillis());
+      }
     }
     if(maxT>seen) sp.edit().putLong("t:"+name,maxT).apply();
 

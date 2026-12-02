@@ -2,16 +2,12 @@
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp" android:height="108dp"
     android:viewportWidth="108" android:viewportHeight="108">
-    <!-- شعار انستغرام: المربع المستدير -->
     <path android:fillColor="#00000000" android:strokeColor="#FFFFFF" android:strokeWidth="4"
         android:pathData="M34,22 h18 a12,12 0 0 1 12,12 v18 a12,12 0 0 1 -12,12 h-18 a12,12 0 0 1 -12,-12 v-18 a12,12 0 0 1 12,-12 z"/>
-    <!-- العدسة -->
     <path android:fillColor="#00000000" android:strokeColor="#FFFFFF" android:strokeWidth="4"
         android:pathData="M34,43 a9,9 0 1,0 18,0 a9,9 0 1,0 -18,0"/>
-    <!-- النقطة -->
     <path android:fillColor="#FFFFFF"
         android:pathData="M53.5,30 a2.5,2.5 0 1,0 5,0 a2.5,2.5 0 1,0 -5,0"/>
-    <!-- دائرتا الدردشة العائمة -->
     <path android:fillColor="#FFFFFF" android:strokeColor="#DD2A7B" android:strokeWidth="2.5"
         android:pathData="M46,66 a12,12 0 1,0 24,0 a12,12 0 1,0 -24,0"/>
     <path android:fillColor="#DD2A7B"
