@@ -11,6 +11,7 @@ import java.util.*;
 class Ui {
   static final int PINK=0xFFDD2A7B;
   static final int[] IG={0xFFF58529,0xFFDD2A7B,0xFF8134AF};
+  static boolean dialogOpen;
 
   static int dp(Context c,int v){ return (int)(v*c.getResources().getDisplayMetrics().density+0.5f); }
 
@@ -84,12 +85,14 @@ class Ui {
       LinearLayout.LayoutParams wl=new LinearLayout.LayoutParams(-2,-2);
       wl.gravity=mine?Gravity.RIGHT:Gravity.LEFT;
       wl.setMargins(dp(c,10),dp(c,4),dp(c,10),dp(c,4));
-      
+
       TextView b=msg(c,o.optString("x"),mine);
       final int idx=i;
       b.setOnLongClickListener(v->{
         if(name==null) return false;
-        new android.app.AlertDialog.Builder(c)
+        boolean act=c instanceof android.app.Activity;
+        Context dc=act?c:new ContextThemeWrapper(c,android.R.style.Theme_DeviceDefault_Light_Dialog_Alert);
+        android.app.AlertDialog dlg=new android.app.AlertDialog.Builder(dc)
           .setTitle("حذف الرسالة؟")
           .setMessage(o.optString("x"))
           .setPositiveButton("حذف",(d,w)->{
@@ -97,16 +100,21 @@ class Ui {
             if(afterDelete!=null) afterDelete.run();
           })
           .setNegativeButton("إلغاء",null)
-          .show();
+          .create();
+        // من داخل خدمة (الفقاعة) يجب أن تكون النافذة من نوع overlay وإلا ينهار التطبيق
+        if(!act&&dlg.getWindow()!=null) dlg.getWindow().setType(WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY);
+        dlg.setOnDismissListener(x->{ dialogOpen=false; });
+        dialogOpen=true;
+        dlg.show();
         return true;
       });
       wrap.addView(b);
-      
+
       TextView t=tv(c,timeStr(o.optLong("w")),10,0xFF999999,false);
       t.setPadding(mine?0:dp(c,4),dp(c,2),mine?dp(c,4):0,0);
       t.setGravity(mine?Gravity.RIGHT:Gravity.LEFT);
       wrap.addView(t);
-      
+
       list.addView(wrap,wl);
     }
   }

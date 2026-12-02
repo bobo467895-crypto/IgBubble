@@ -1,7 +1,7 @@
 package com.igbubble;
 import android.animation.ValueAnimator;
 import android.app.*;
-import android.content.Intent;
+import android.content.*;
 import android.graphics.*;
 import android.graphics.drawable.GradientDrawable;
 import android.os.*;
@@ -21,6 +21,14 @@ public class BubbleService extends Service {
   FrameLayout bubble, hdAv; View xv; TextView rx, title, hint; EditText input;
   LinearLayout heads, list, inputBar; ScrollView scroll; Root root;
   WindowManager.LayoutParams bp, xp, rp;
+  BroadcastReceiver sysRx;
+
+  // فحص دوري أثناء فتح اللوحة: يظهر/يخفي خانة الكتابة حسب وجود الإشعار فعلاً
+  final Runnable tick=new Runnable(){ @Override public void run(){
+    if(!isOpen) return;
+    try{ inputState(); }catch(Exception e){}
+    h.postDelayed(this,1200);
+  }};
 
   int dp(int v){ return Ui.dp(this,v); }
   @Override public IBinder onBind(Intent i){ return null; }
@@ -33,6 +41,13 @@ public class BubbleService extends Service {
         return true;
       }
       return super.dispatchKeyEvent(e);
+    }
+    // فقدان التركيز (سحب شريط الإشعارات، الانتقال لتطبيق آخر...) يطوي المحادثة إلى فقاعة
+    @Override public void onWindowFocusChanged(boolean has){
+      super.onWindowFocusChanged(has);
+      if(!has) h.postDelayed(()->{
+        if(isOpen&&root==Root.this&&!Root.this.hasWindowFocus()&&!Ui.dialogOpen) closePanel();
+      },300);
     }
   }
 
@@ -68,10 +83,30 @@ public class BubbleService extends Service {
       else showBubble();
     });
   }
-  void refresh(){ h.post(()->{ if(isOpen&&cur!=null){ fill(); inputState(); } }); }
+  // يُستدعى من NotifListener عند اختفاء إشعار: نحدّث الخانة فقط ولا نمس الفقاعات
+  void refresh(){ h.postDelayed(()->{ if(isOpen&&cur!=null){ try{ inputState(); }catch(Exception e){} } },400); }
+
+  // استقبال أزرار النظام (الرئيسية / التطبيقات الأخيرة) لطيّ المحادثة
+  void reg(){
+    unreg();
+    sysRx=new BroadcastReceiver(){
+      @Override public void onReceive(Context c,Intent i){
+        String r=i.getStringExtra("reason");
+        if("homekey".equals(r)||"recentapps".equals(r)||"assist".equals(r)) h.post(()->closePanel());
+      }
+    };
+    IntentFilter f=new IntentFilter(Intent.ACTION_CLOSE_SYSTEM_DIALOGS);
+    try{
+      if(Build.VERSION.SDK_INT>=33) registerReceiver(sysRx,f,2); // 2 = RECEIVER_EXPORTED
+      else registerReceiver(sysRx,f);
+    }catch(Exception e){ sysRx=null; }
+  }
+  void unreg(){
+    if(sysRx!=null){ try{ unregisterReceiver(sysRx); }catch(Exception e){} sysRx=null; }
+  }
 
   void hideAll(){
-    if(isOpen){ isOpen=false; try{ wm.removeView(root); }catch(Exception e){} root=null; }
+    if(isOpen){ isOpen=false; unreg(); h.removeCallbacks(tick); try{ wm.removeView(root); }catch(Exception e){} root=null; }
     if(bubbleOn){ try{ wm.removeView(bubble); }catch(Exception e){} bubbleOn=false; }
   }
   void dismissAll(){ row.clear(); Store.setRow(this,row); hideAll(); }
@@ -141,10 +176,13 @@ public class BubbleService extends Service {
     buildRoot();
     try{ wm.addView(root,rp); }catch(Exception e){ isOpen=false; showBubble(); return; }
     drawHeads(); drawPanel();
+    reg();
+    h.removeCallbacks(tick); h.postDelayed(tick,1200);
   }
   void closePanel(){
     if(!isOpen) return;
     isOpen=false;
+    unreg(); h.removeCallbacks(tick);
     if(cur!=null){ last=cur; Store.setLast(this,cur); }
     try{ wm.removeView(root); }catch(Exception e){}
     root=null; showBubble();
@@ -155,6 +193,7 @@ public class BubbleService extends Service {
     LinearLayout col=new LinearLayout(this); col.setOrientation(LinearLayout.VERTICAL); col.setClipChildren(false);
     heads=new LinearLayout(this); heads.setGravity(Gravity.CENTER); heads.setPadding(dp(8),dp(12),dp(8),dp(8));
     heads.setClipChildren(false); heads.setElevation(dp(10));
+    heads.setClickable(true); // اللمس بين الرؤوس لا يغلق اللوحة
     col.addView(heads,new LinearLayout.LayoutParams(-1,-2));
 
     LinearLayout panel=new LinearLayout(this); panel.setOrientation(LinearLayout.VERTICAL); panel.setClickable(true);
@@ -172,7 +211,7 @@ public class BubbleService extends Service {
     scroll=new ScrollView(this); scroll.addView(list);
     panel.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
 
-    hint=Ui.tv(this,"انتهى الإشعار — افتح إنستغرام للرد",13,0xFF888888,false);
+    hint=Ui.tv(this,"لا يوجد إشعار نشط للرد — سيظهر الرد عند وصول رسالة جديدة",13,0xFF888888,false);
     hint.setGravity(Gravity.CENTER); hint.setPadding(dp(12),dp(12),dp(12),dp(12));
     panel.addView(hint,new LinearLayout.LayoutParams(-1,-2));
 
@@ -191,9 +230,10 @@ public class BubbleService extends Service {
     col.addView(panel,new LinearLayout.LayoutParams(-1,0,1));
     root.addView(col,new FrameLayout.LayoutParams(-1,-1));
 
+    // INVISIBLE وليس GONE كي يكون له موضع حقيقي على الشاشة عند حساب السحب
     rx=Ui.tv(this,"✕",22,Color.WHITE,false); rx.setGravity(Gravity.CENTER);
     GradientDrawable xg=new GradientDrawable(); xg.setShape(GradientDrawable.OVAL); xg.setColor(0xDD000000);
-    rx.setBackground(xg); rx.setVisibility(View.GONE);
+    rx.setBackground(xg); rx.setVisibility(View.INVISIBLE);
     FrameLayout.LayoutParams xl=new FrameLayout.LayoutParams(dp(56),dp(56),Gravity.BOTTOM|Gravity.CENTER_HORIZONTAL);
     xl.bottomMargin=dp(90); root.addView(rx,xl);
 
@@ -218,17 +258,26 @@ public class BubbleService extends Service {
     fill(); inputState();
   }
   void fill(){
+    if(list==null||scroll==null) return;
     Ui.fill(this,list,Store.msgs(this,cur),cur,()->{ fill(); });
     scroll.post(()->scroll.fullScroll(View.FOCUS_DOWN));
   }
   void inputState(){
-    boolean can=NotifListener.canReply(cur);
-    inputBar.setVisibility(can?View.VISIBLE:View.GONE);
-    hint.setVisibility(can?View.GONE:View.VISIBLE);
+    if(inputBar==null||hint==null) return;
+    boolean can=false;
+    try{ can=NotifListener.canReply(cur); }catch(Exception e){}
+    int a=can?View.VISIBLE:View.GONE, b=can?View.GONE:View.VISIBLE;
+    if(inputBar.getVisibility()!=a) inputBar.setVisibility(a);
+    if(hint.getVisibility()!=b) hint.setVisibility(b);
   }
   void select(String k){
-    cur=k; last=k; Store.setLast(this,k);
-    input.setText(""); drawHeads(); drawPanel();
+    try{
+      cur=k; last=k; Store.setLast(this,k);
+      input.setText(""); drawHeads(); drawPanel();
+    }catch(Exception e){
+      // لا نترك خطأً واحداً يُسقط كل الفقاعات
+      try{ drawHeads(); }catch(Exception x){}
+    }
   }
   void removeHead(String k){
     row.remove(k); Store.setRow(this,row);
@@ -243,23 +292,25 @@ public class BubbleService extends Service {
     return Math.hypot(dx,dy)<dp(70);
   }
   void headTouch(View v,String key){
+    final int slop=Math.max(ViewConfiguration.get(this).getScaledTouchSlop()*2,dp(14));
     v.setOnTouchListener(new View.OnTouchListener(){
       float x0,y0; boolean moved;
       public boolean onTouch(View view,MotionEvent e){
-        switch(e.getAction()){
+        switch(e.getActionMasked()){
           case MotionEvent.ACTION_DOWN: x0=e.getRawX(); y0=e.getRawY(); moved=false; return true;
           case MotionEvent.ACTION_MOVE:
             float dx=e.getRawX()-x0, dy=e.getRawY()-y0;
-            if(!moved&&Math.hypot(dx,dy)>dp(10)){ moved=true; rx.setVisibility(View.VISIBLE); }
+            if(!moved&&Math.hypot(dx,dy)>slop){ moved=true; rx.setVisibility(View.VISIBLE); }
             if(moved){
               view.setTranslationX(dx); view.setTranslationY(dy);
               float s=overX(view)?1.3f:1f; rx.setScaleX(s); rx.setScaleY(s);
             }
             return true;
           case MotionEvent.ACTION_UP: case MotionEvent.ACTION_CANCEL:
-            rx.setVisibility(View.GONE);
-            if(!moved) { select(key); } // إصلاح: إذا كان مجرد ضغط، افتح المحادثة
-            else if(overX(view)) { removeHead(key); } // إذا سحب ووصل لمنطقة الحذف
+            boolean over=moved&&overX(view);
+            rx.setVisibility(View.INVISIBLE);
+            if(!moved){ if(e.getActionMasked()==MotionEvent.ACTION_UP) select(key); }
+            else if(over) removeHead(key);
             else view.animate().translationX(0).translationY(0).setDuration(150).start();
             return true;
         }
@@ -270,7 +321,9 @@ public class BubbleService extends Service {
   void send(){
     String t=input.getText().toString().trim();
     if(t.isEmpty()||cur==null) return;
-    if(NotifListener.reply(this,cur,t)){ Store.add(this,cur,t,true); input.setText(""); fill(); }
+    boolean okSend=false;
+    try{ okSend=NotifListener.reply(this,cur,t); }catch(Exception e){}
+    if(okSend){ Store.add(this,cur,t,true); input.setText(""); fill(); }
     else{ Toast.makeText(this,"تعذّر الإرسال",Toast.LENGTH_SHORT).show(); inputState(); }
   }
   void openIg(){
@@ -281,6 +334,7 @@ public class BubbleService extends Service {
 
   @Override public void onDestroy(){
     inst=null;
+    unreg(); h.removeCallbacks(tick);
     try{ wm.removeView(xv); }catch(Exception e){}
     if(bubbleOn){ try{ wm.removeView(bubble); }catch(Exception e){} }
     if(isOpen&&root!=null){ try{ wm.removeView(root); }catch(Exception e){} }
