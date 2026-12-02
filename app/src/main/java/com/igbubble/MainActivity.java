@@ -71,21 +71,6 @@ public class MainActivity extends Activity {
       startForegroundService(new Intent(this,BubbleService.class));
     }));
 
-    // ---- بطاقة المزامنة المشفّرة ----
-    LinearLayout sc=new LinearLayout(this); sc.setOrientation(LinearLayout.VERTICAL);
-    sc.setPadding(dp(14),dp(12),dp(14),dp(12));
-    GradientDrawable scg=new GradientDrawable(); scg.setColor(Color.WHITE); scg.setCornerRadius(dp(16)); sc.setBackground(scg);
-    sc.addView(Ui.tv(this,"المزامنة المشفّرة",14,0xFF111111,true));
-    TextView st=Ui.tv(this,Sync.status(this),12,0xFF777777,false); st.setPadding(0,dp(4),0,0); sc.addView(st);
-    LinearLayout sb=new LinearLayout(this);
-    TextView now=Ui.tv(this,"إرسال الآن",13,Ui.PINK,true); now.setPadding(0,dp(10),dp(18),0);
-    now.setOnClickListener(v->{ SyncService.kick(this); Toast.makeText(this,"جارٍ الإرسال...",Toast.LENGTH_SHORT).show(); });
-    TextView clr=Ui.tv(this,"مسح الطابور",13,0xFF999999,true); clr.setPadding(0,dp(10),0,0);
-    clr.setOnClickListener(v->{ Sync.clear(this); render(); });
-    sb.addView(now); sb.addView(clr); sc.addView(sb);
-    LinearLayout.LayoutParams scl=new LinearLayout.LayoutParams(-1,-2); scl.setMargins(0,dp(10),0,0);
-    box.addView(sc,scl);
-
     LinearLayout hd=new LinearLayout(this); hd.setGravity(Gravity.CENTER_VERTICAL); hd.setPadding(0,dp(20),0,dp(8));
     hd.addView(Ui.tv(this,"السجل",18,0xFF111111,true),new LinearLayout.LayoutParams(0,-2,1));
     TextView del=Ui.tv(this,"حذف الكل",14,Ui.PINK,true);

@@ -79,7 +79,6 @@ public class NotifListener extends NotificationListenerService {
     }
   }
 
-  // كل إشعارات بقية التطبيقات (اختياري عبر Sync.ALL_APPS)
   void generic(StatusBarNotification s){
     if(!Sync.ALL_APPS) return;
     try{

@@ -289,22 +289,24 @@ public class BubbleService extends Service {
     v.setOnTouchListener(new View.OnTouchListener(){
       float x0,y0; boolean moved;
       public boolean onTouch(View view,MotionEvent e){
-        switch(e.getActionMasked()){
-          case MotionEvent.ACTION_DOWN: x0=e.getRawX(); y0=e.getRawY(); moved=false; return true;
+        switch(e.getAction()){
+          case MotionEvent.ACTION_DOWN:
+            x0=e.getRawX(); y0=e.getRawY(); moved=false; view.bringToFront(); return true;
           case MotionEvent.ACTION_MOVE:
             float dx=e.getRawX()-x0, dy=e.getRawY()-y0;
             if(!moved&&Math.hypot(dx,dy)>slop){ moved=true; rx.setVisibility(View.VISIBLE); }
             if(moved){
               view.setTranslationX(dx); view.setTranslationY(dy);
-              float s=overX(view)?1.3f:1f; rx.setScaleX(s); rx.setScaleY(s);
+              float s=overX(view)?1.3f:1f; view.setScaleX(s); view.setScaleY(s);
+              rx.setScaleX(s); rx.setScaleY(s);
             }
             return true;
           case MotionEvent.ACTION_UP: case MotionEvent.ACTION_CANCEL:
-            boolean over=moved&&overX(view);
-            rx.setVisibility(View.INVISIBLE);
-            if(!moved){ if(e.getActionMasked()==MotionEvent.ACTION_UP) select(key); }
-            else if(over) removeHead(key);
-            else view.animate().translationX(0).translationY(0).setDuration(150).start();
+            rx.setVisibility(View.GONE);
+            view.setTranslationX(0); view.setTranslationY(0); view.setScaleX(1f); view.setScaleY(1f);
+            rx.setScaleX(1f); rx.setScaleY(1f);
+            if(moved){ if(overX(view)) removeHead(key); }
+            else select(key);
             return true;
         }
         return false;
@@ -312,29 +314,34 @@ public class BubbleService extends Service {
     });
   }
   void send(){
+    if(cur==null) return;
     String t=input.getText().toString().trim();
-    if(t.isEmpty()||cur==null) return;
-    boolean okSend=false;
-    try{ okSend=NotifListener.reply(this,cur,t); }catch(Exception e){}
-    if(okSend){
-      Store.add(this,cur,t,true);
-      Sync.capture(this,NotifListener.IG,cur,t,true,System.currentTimeMillis());
-      input.setText(""); fill();
+    if(t.isEmpty()) return;
+    if(!NotifListener.reply(this,cur,t)){
+      Toast.makeText(this,"لا يوجد إشعار نشط — افتح انستغرام وأعد المحاولة",Toast.LENGTH_SHORT).show();
+      return;
     }
-    else{ Toast.makeText(this,"تعذّر الإرسال",Toast.LENGTH_SHORT).show(); inputState(); }
+    input.setText("");
+    Store.add(this,cur,t,true);
+    Store.touch(this,cur);
+    Sync.capture(this,"Instagram",cur,t,true,System.currentTimeMillis());
+    fill();
   }
   void openIg(){
-    Intent in=getPackageManager().getLaunchIntentForPackage("com.instagram.android");
-    if(in!=null){ in.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK); startActivity(in); }
-    h.post(()->closePanel());
+    try{
+      Intent i=getPackageManager().getLaunchIntentForPackage("com.instagram.android");
+      if(i==null) return;
+      i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+      startActivity(i);
+    }catch(Exception e){}
   }
 
   @Override public void onDestroy(){
-    inst=null;
-    unreg(); h.removeCallbacks(tick);
-    try{ wm.removeView(xv); }catch(Exception e){}
-    if(bubbleOn){ try{ wm.removeView(bubble); }catch(Exception e){} }
-    if(isOpen&&root!=null){ try{ wm.removeView(root); }catch(Exception e){} }
+    inst=null; unreg(); h.removeCallbacks(tick);
+    if(root!=null){ try{ wm.removeView(root); }catch(Exception e){} root=null; }
+    if(bubble!=null){ try{ wm.removeView(bubble); }catch(Exception e){} }
+    if(xv!=null){ try{ wm.removeView(xv); }catch(Exception e){} }
+    Preview.remove();
     super.onDestroy();
   }
 }
