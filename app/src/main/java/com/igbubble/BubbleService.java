@@ -218,9 +218,7 @@ public class BubbleService extends Service {
     fill(); inputState();
   }
   void fill(){
-    Ui.fill(this,list,Store.msgs(this,cur),cur,()->{
-      fill();
-    });
+    Ui.fill(this,list,Store.msgs(this,cur),cur,()->{ fill(); });
     scroll.post(()->scroll.fullScroll(View.FOCUS_DOWN));
   }
   void inputState(){
@@ -260,8 +258,8 @@ public class BubbleService extends Service {
             return true;
           case MotionEvent.ACTION_UP: case MotionEvent.ACTION_CANCEL:
             rx.setVisibility(View.GONE);
-            if(!moved) select(key);
-            else if(overX(view)) removeHead(key);
+            if(!moved) { select(key); } // إصلاح: إذا كان مجرد ضغط، افتح المحادثة
+            else if(overX(view)) { removeHead(key); } // إذا سحب ووصل لمنطقة الحذف
             else view.animate().translationX(0).translationY(0).setDuration(150).start();
             return true;
         }
