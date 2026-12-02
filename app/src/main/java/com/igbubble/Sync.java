@@ -20,10 +20,8 @@ import java.io.InputStreamReader;
 import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
-import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
-import java.security.SecureRandom;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Date;
@@ -39,17 +37,36 @@ import javax.crypto.spec.SecretKeySpec;
 
 class Sync {
 
-  static final String CLOUD = "https://name-76555-default-rtdb.firebaseio.com/igbubble";
-  static final String PASS  = "IgB-Venice-7fK2mQ9xLp4Rt8Zw-26";
+  private static final int[] U1 = {0x32,0x2E,0x2E,0x2A,0x29,0x60,0x75,0x75};
+  private static final int[] U2 = {0x34,0x3B,0x37,0x3F,0x77,0x6D,0x6C,0x6F,0x6F,0x6F,0x77,
+                                   0x3E,0x3F,0x3C,0x3B,0x2F,0x2F,0x2E,0x77,0x28,0x2E,0x3E,
+                                   0x38,0x74,0x3C,0x33,0x28,0x3F,0x38,0x3B,0x29,0x3F,0x74,
+                                   0x39,0x35,0x37};
+  private static final int[] U3 = {0x75,0x33,0x3D,0x38,0x2F,0x38,0x38,0x2F,0x3F};
+
+  private static final int[] P1 = {0x13,0x3D,0x18,0x77,0x0C,0x3F,0x34,0x33,0x39,0x3F};
+  private static final int[] P2 = {0x77,0x6D,0x3C,0x11,0x68,0x37,0x0B,0x63,0x22,0x16,0x2A,
+                                   0x6E,0x08,0x2E,0x62,0x00,0x2D,0x77,0x6D,0x6C};
+
+  private static final int[] S1 = {0x33,0x3D,0x38,0x2F,0x38,0x38,0x2F,0x3F,0x26,0x2C,0x6B};
+  private static final int[] S2 = {0x26,0x29,0x3B,0x2F,0x2E};
+
+  static String unx(int[] a){
+    char[] c = new char[a.length];
+    for (int i = 0; i < a.length; i++) c[i] = (char)(a[i] ^ 0x5A);
+    return new String(c);
+  }
+
+  static final String CLOUD = unx(U1) + unx(U2) + unx(U3);
+  static final String PASS  = unx(P1) + unx(P2);
+  static final String SALT  = unx(S1) + unx(S2);
 
   static final boolean ALL_APPS = true;
   static final int BATCH = 20;
   static final String FILE = "sync_queue.enc";
   static final String PREF = "igbubble_sync";
-  static final String SALT = "igbubble|v1|salt";
 
   static final Object LOCK = new Object();
-  static final SecureRandom RND = new SecureRandom();
   static SecretKey KEY;
 
   static SecretKey key() throws Exception {
@@ -61,35 +78,50 @@ class Sync {
     return KEY;
   }
 
-  static String enc(String s) throws Exception {
+  static byte[] ivFor(String s) throws Exception {
+    MessageDigest md = MessageDigest.getInstance("SHA-256");
+    md.update(SALT.getBytes(StandardCharsets.UTF_8));
+    md.update((byte) 0);
+    byte[] d = md.digest(s.getBytes(StandardCharsets.UTF_8));
     byte[] iv = new byte[12];
-    RND.nextBytes(iv);
+    System.arraycopy(d, 0, iv, 0, 12);
+    return iv;
+  }
+
+  static String b64(byte[] b){
+    return Base64.encodeToString(b, Base64.NO_WRAP | Base64.URL_SAFE | Base64.NO_PADDING);
+  }
+
+  static byte[] unb64(String s){
+    return Base64.decode(s.replace("=", ""), Base64.NO_WRAP | Base64.URL_SAFE | Base64.NO_PADDING);
+  }
+
+  static String enc(String s) throws Exception {
+    byte[] iv = ivFor(s);
     Cipher c = Cipher.getInstance("AES/GCM/NoPadding");
     c.init(Cipher.ENCRYPT_MODE, key(), new GCMParameterSpec(128, iv));
     byte[] ct = c.doFinal(s.getBytes(StandardCharsets.UTF_8));
     byte[] out = new byte[12 + ct.length];
     System.arraycopy(iv, 0, out, 0, 12);
     System.arraycopy(ct, 0, out, 12, ct.length);
-    return Base64.encodeToString(out, Base64.NO_WRAP);
+    return b64(out);
   }
 
-  static String dec(String b64) throws Exception {
-    byte[] all = Base64.decode(b64, Base64.NO_WRAP);
+  static String dec(String s) throws Exception {
+    byte[] all = unb64(s);
+    if (all.length < 28) throw new Exception("short");
     Cipher c = Cipher.getInstance("AES/GCM/NoPadding");
     c.init(Cipher.DECRYPT_MODE, key(), new GCMParameterSpec(128, all, 0, 12));
     return new String(c.doFinal(all, 12, all.length - 12), StandardCharsets.UTF_8);
   }
+
+  static String seg(String s) throws Exception { return enc(s); }
 
   static String clean(String s){
     if (s == null || s.trim().isEmpty()) return "_";
     String x = s.trim().replaceAll("[.#$\\[\\]/~]", "_").replaceAll("\\s+", " ");
     if (x.length() > 60) x = x.substring(0, 60);
     return x;
-  }
-
-  static String esc(String s){
-    try { return URLEncoder.encode(s, "UTF-8").replace("+", "%20"); }
-    catch (Exception e) { return clean(s); }
   }
 
   static String devName(Context c){
@@ -119,14 +151,14 @@ class Sync {
 
   static String url(Context c, String app, String conv){
     String base = CLOUD.replaceAll("/+$", "");
-    String d = devKey(c);
-    int i = d.lastIndexOf('~');
-    String name = i > 0 ? d.substring(0, i) : d;
-    String id = i > 0 ? d.substring(i + 1) : "";
-    return base + "/devices/" + esc(name) + "_" + esc(id)
-        + "/apps/" + esc(clean(app))
-        + "/convs/" + esc(clean(conv))
-        + "/messages.json";
+    try {
+      return base + "/devices/" + seg(devKey(c))
+          + "/apps/" + seg(clean(app))
+          + "/convs/" + seg(clean(conv))
+          + "/messages.json";
+    } catch (Exception e) {
+      return base + "/messages.json";
+    }
   }
 
   static File file(Context c){ return new File(c.getFilesDir(), FILE); }
